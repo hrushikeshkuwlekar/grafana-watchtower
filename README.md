@@ -88,7 +88,7 @@ Edit the tunables at the top of [`grafana-noc-alert.src.js`](grafana-noc-alert.s
 | Setting | Default | Meaning |
 |---|---|---|
 | `CHECK_EVERY_MS` | `2000` | How often panels are scanned |
-| `REPEAT_EVERY_MS` | `15000` | How often the chime repeats until acknowledged |
+| `REPEAT_EVERY_MS` | `7500` | How often the chime repeats until acknowledged |
 | `VOLUME` | `0.35` | Chime volume (0–1) |
 | `SWEEP_ON_LOAD` | `true` | Scroll through the dashboard once so lazy-loaded panels render |
 | `SWEEP_EVERY_MS` | `0` | Re-sweep periodically, e.g. `300000` (5 min), to keep off-screen panels fresh on long dashboards |

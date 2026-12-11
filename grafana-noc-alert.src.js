@@ -41,7 +41,7 @@
   /* ---- tunables ---------------------------------------------------------- */
   const CHECK_EVERY_MS  = 2000;    // scan panels often -> earlier warning
   const FIRST_CHECK_MS  = 800;     // first scan right after launch
-  const REPEAT_EVERY_MS = 15000;   // re-chime while an alert is un-acknowledged
+  const REPEAT_EVERY_MS = 7500;    // re-chime while an alert is un-acknowledged
   const PULSE_EVERY_MS  = 600;     // tab title / favicon pulse speed
   const VOLUME          = 0.35;    // master volume (0..1) — light, not a klaxon
   const SWEEP_ON_LOAD   = true;    // scroll through once so every panel loads
