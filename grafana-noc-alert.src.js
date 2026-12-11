@@ -89,10 +89,12 @@
     '[data-panelid]',                                     // grid item
   ].join(',');
   const CONTENT_SEL = '[data-testid$="panel content"],.panel-content';
+  /* Only the panel HEADER is skipped. Never skip <button>/<a>: a stat tile
+   * with data links is itself rendered as a button/link. */
   const HEADER_SEL = [
     '[data-testid$="header-container"]',                  // 11 + 12/13 spellings
-    '.panel-header', '.panel-title-container', 'header',
-    'button', '[role="menu"]', '[role="tooltip"]',
+    '.panel-header', '.panel-title-container',            // 8 / 9
+    '[role="menu"]', '[role="tooltip"]',
   ].join(',');
 
   /* ---- state ------------------------------------------------------------- */
@@ -281,7 +283,24 @@
     if (m && m[1].trim()) return m[1].trim();
     const h = p.querySelector('[data-testid$="header-container"] h2,.panel-title-text,.panel-title,h2,h6');
     if (h && h.textContent.trim()) return h.textContent.trim();
-    return (p.getAttribute('aria-label') || '').replace(/^Panel container title\s*/, '').trim() || 'Untitled panel';
+    return (p.getAttribute('aria-label') || '').replace(/^Panel container title\s*/, '').trim();
+  }
+
+  /* "row 2, col 5" for untitled panels, from their on-screen grid position */
+  function gridLabels(panels) {
+    const sc = scroller();
+    const pos = panels.map(function (p) {
+      const r = p.getBoundingClientRect();
+      return { p: p, top: Math.round((r.top + sc.scrollTop) / 8), left: r.left };
+    });
+    const tops = Array.from(new Set(pos.map(function (x) { return x.top; }))).sort(function (a, b) { return a - b; });
+    const labels = new Map();
+    tops.forEach(function (t, row) {
+      pos.filter(function (x) { return x.top === t; })
+         .sort(function (a, b) { return a.left - b.left; })
+         .forEach(function (x, col) { labels.set(x.p, 'Untitled · row ' + (row + 1) + ', col ' + (col + 1)); });
+    });
+    return labels;
   }
 
   function panelKey(p, title, seen) {
@@ -379,8 +398,10 @@
     const nowRed = new Set();
     const seen = {};
     let freshAlert = false;
+    let grid = null;
     for (const p of panels) {
-      const title = panelTitle(p);
+      let title = panelTitle(p);
+      if (!title) title = (grid = grid || gridLabels(panels)).get(p) || 'Untitled panel';
       if (IGNORED[title]) continue;
       const key = panelKey(p, title, seen);
       const r = readPanel(p);

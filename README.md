@@ -99,7 +99,7 @@ Edit the tunables at the top of [`grafana-noc-alert.src.js`](grafana-noc-alert.s
 
 ## Compatibility
 
-- **Grafana:** tested on **Grafana 11.3** and **Grafana 13.2** (OSS). The panel selectors also cover Grafana 8, 9, 10 and 12.
+- **Grafana:** tested on **Grafana 10.4, 11.3, 13.0 and 13.2** (OSS), including untitled tiles, tiles with one or several drill-down links, solid and gradient backgrounds, value mappings and legacy red colours. The panel selectors also cover Grafana 8, 9 and 12.
 - **Browsers:** Chrome, Edge and Brave (Chromium). Firefox and Safari bookmarklets should work too.
 - **Data sources:** any. Prometheus, Loki, InfluxDB, Elasticsearch, MySQL, PostgreSQL, CloudWatch and others all work, because Watchtower reads the rendered dashboard, not the queries.
 - **Kiosk / TV mode:** works in `?kiosk` mode, which is the ideal setup for NOC wall screens.
