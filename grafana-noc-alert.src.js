@@ -472,7 +472,6 @@
     '.gsa-item.gsa-acked i,.gsa-item.gsa-acked small{color:#7dffb0}',
     '.gsa-item.gsa-acked span,.gsa-item.gsa-acked b{opacity:.6}',
     '.gsa-ok{padding:4px 0;color:#7dffb0;letter-spacing:.14em}',
-    '.gsa-foot{margin-top:8px;padding-top:6px;border-top:1px solid rgba(0,229,255,.15);font-size:9px;opacity:.5;text-transform:none;letter-spacing:.03em}',
     '@keyframes gsa-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}',
     '.gsa-glow{position:fixed;inset:0;z-index:2147483645;pointer-events:none;opacity:0;transition:opacity .4s;',
     'box-shadow:inset 0 0 110px 30px rgba(255,0,0,.55),inset 0 0 14px 4px rgba(255,40,40,.9)}',
@@ -499,7 +498,7 @@
   hud.innerHTML =
     '<div class="gsa-row">' +
       '<div class="gsa-core" title="Sweep dashboard (load every panel)"><i class="gsa-r1"></i><i class="gsa-r2"></i><i class="gsa-r3"></i></div>' +
-      '<div class="gsa-txt"><div class="gsa-name">JARVIS · NOC</div><div class="gsa-sub">Initializing…</div></div>' +
+      '<div class="gsa-txt"><div class="gsa-name" title="Drag to move · double-click to reset position">JARVIS · NOC</div><div class="gsa-sub">Initializing…</div></div>' +
       '<button class="gsa-btn gsa-ack" disabled></button>' +
       '<button class="gsa-btn gsa-mute"></button>' +
     '</div>' +
@@ -507,7 +506,6 @@
       '<div class="gsa-ph"><span class="gsa-pt"></span><span class="gsa-pc"></span></div>' +
       '<div class="gsa-meta"></div>' +
       '<div class="gsa-items"></div>' +
-      '<div class="gsa-foot">Drag to move · double-click title to reset · click an alert to jump to its panel · ring = re-sweep</div>' +
     '</div></div>';
   document.body.append(glow, hud);
 
