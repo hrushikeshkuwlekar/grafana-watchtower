@@ -35,8 +35,26 @@
  * (Keep "//" and "/*" out of string literals — the build strips comments.)
  * ========================================================================== */
 (function () {
-  if (window.__gsa) { return; }
-  window.__gsa = true;
+  const VERSION = '2026.12.12';
+
+  /* Clicking the bookmark again replaces the copy already running in this
+   * tab. Very old copies (before this version) can't be stopped from
+   * outside, so ask for a page reload instead of silently doing nothing. */
+  if (window.__gsa) {
+    if (typeof window.__gsa.stop === 'function') {
+      window.__gsa.stop();
+    } else {
+      alert('An older Grafana Watchtower is still running in this tab.\n\n' +
+            'Reload the page (Cmd/Ctrl+R), then click the bookmark again.');
+      return;
+    }
+  }
+  let stopped = false;
+  const timers = [];
+  function later(fn, ms) { timers.push(setTimeout(function () { if (!stopped) fn(); }, ms)); }
+  function every(fn, ms) { timers.push(setInterval(function () { if (!stopped) fn(); }, ms)); }
+  const self = { version: VERSION, stop: function () { stopAll(); }, debug: function () { toggleDebug(); } };
+  window.__gsa = self;
 
   /* ---- tunables ---------------------------------------------------------- */
   const CHECK_EVERY_MS  = 2000;    // scan panels often -> earlier warning
@@ -376,12 +394,12 @@
       if (y >= s.scrollHeight) {
         s.scrollTop = start;
         sweeping = false;
-        setTimeout(check, SWEEP_STEP_MS);
+        later(check, SWEEP_STEP_MS);
         return;
       }
       s.scrollTop = y;
       y += step;
-      setTimeout(next, SWEEP_STEP_MS);
+      later(next, SWEEP_STEP_MS);
     })();
   }
 
@@ -391,7 +409,7 @@
   function check() {
     if (location.pathname !== lastPath) {           // switched dashboard
       lastPath = location.pathname;
-      if (SWEEP_ON_LOAD) setTimeout(sweep, 1500);
+      if (SWEEP_ON_LOAD) later(sweep, 1500);
     }
     const panels = findPanels();
     const firing = [];
@@ -417,6 +435,7 @@
     lastFiring = firing;
     lastScanAt = new Date();
     refresh(freshAlert);
+    if (debugOn) renderDebug();
   }
 
   function refresh(freshAlert) {
@@ -493,6 +512,9 @@
     '.gsa-item.gsa-acked i,.gsa-item.gsa-acked small{color:#7dffb0}',
     '.gsa-item.gsa-acked span,.gsa-item.gsa-acked b{opacity:.6}',
     '.gsa-ok{padding:4px 0;color:#7dffb0;letter-spacing:.14em}',
+    '.gsa-dbg div{position:fixed;z-index:2147483644;pointer-events:none;max-width:260px;box-sizing:border-box;padding:3px 5px;border-radius:4px;',
+    'background:rgba(0,0,0,.85);color:#e6fdff;border:1px solid #5a6b74;font:9.5px/1.3 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}',
+    '.gsa-dbg div.gsa-dred{border-color:#ff3b3b;color:#ffd0d0}',
     '@keyframes gsa-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}',
     '.gsa-glow{position:fixed;inset:0;z-index:2147483645;pointer-events:none;opacity:0;transition:opacity .4s;',
     'box-shadow:inset 0 0 110px 30px rgba(255,0,0,.55),inset 0 0 14px 4px rgba(255,40,40,.9)}',
@@ -518,7 +540,7 @@
   hud.className = 'gsa-hud';
   hud.innerHTML =
     '<div class="gsa-row">' +
-      '<div class="gsa-core" title="Sweep dashboard (load every panel)"><i class="gsa-r1"></i><i class="gsa-r2"></i><i class="gsa-r3"></i></div>' +
+      '<div class="gsa-core" title="Click: sweep dashboard (load every panel) · Shift+click: diagnostic labels"><i class="gsa-r1"></i><i class="gsa-r2"></i><i class="gsa-r3"></i></div>' +
       '<div class="gsa-txt"><div class="gsa-name" title="Drag to move · double-click to reset position">JARVIS · NOC</div><div class="gsa-sub">Initializing…</div></div>' +
       '<button class="gsa-btn gsa-ack" disabled></button>' +
       '<button class="gsa-btn gsa-mute"></button>' +
@@ -538,7 +560,9 @@
   const ackBtn = hud.querySelector('.gsa-ack');
   const muteBtn = hud.querySelector('.gsa-mute');
   ackBtn.innerHTML = ICON_ACK;
-  hud.querySelector('.gsa-core').onclick = sweep;
+  hud.querySelector('.gsa-core').onclick = function (e) {
+    if (e.shiftKey) toggleDebug(); else sweep();
+  };
   let lastScanAt = null;
 
   /* ---- drag & remember position ----------------------------------------- */
@@ -603,9 +627,10 @@
     if (justDragged) { e.stopPropagation(); e.preventDefault(); }
   }, true);
   hud.querySelector('.gsa-name').addEventListener('dblclick', resetPos);
-  window.addEventListener('resize', function () {
+  function onResize() {
     if (hud.style.left) placeAt(hud.offsetLeft, hud.offsetTop);
-  });
+  }
+  window.addEventListener('resize', onResize);
 
   function jumpTo(el) {
     if (!el || !el.isConnected) return;
@@ -661,7 +686,8 @@
     popCount.textContent = ackN ? ackN + ' ack’d' : '';
     popMeta.textContent = (sweeping ? 'Sweeping dashboard · ' : '') + 'Watching ' + lastFound +
       ' panel' + (lastFound === 1 ? '' : 's') +
-      (lastScanAt ? ' · last scan ' + lastScanAt.toLocaleTimeString() : '') + (muted ? ' · muted' : '');
+      (lastScanAt ? ' · last scan ' + lastScanAt.toLocaleTimeString() : '') + (muted ? ' · muted' : '') +
+      ' · v' + VERSION;
 
     popItems.textContent = '';
     if (n === 0) {
@@ -695,13 +721,79 @@
     if (saved) placeAt(saved.x, saved.y);
   } catch (e) { /* ignore */ }
 
+  /* =========================================================================
+   * DIAGNOSTIC OVERLAY  (Shift+click the reactor ring)
+   * Labels every visible panel with what the scanner sees: RED/ok, the
+   * background colour and the colour of the biggest text. Photograph it
+   * if a red tile is ever missed.
+   * ======================================================================= */
+  let debugOn = false;
+  let debugLayer = null;
+
+  function colorsIn(v) {
+    return (String(v).match(/(rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) || [])
+      .slice(0, 2).join(' ');
+  }
+
+  function renderDebug() {
+    if (!debugLayer) {
+      debugLayer = document.createElement('div');
+      debugLayer.className = 'gsa-dbg';
+      document.body.appendChild(debugLayer);
+    }
+    debugLayer.textContent = '';
+    findPanels().forEach(function (p) {
+      const rect = p.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight || rect.width < 40) return;
+      const r = readPanel(p);
+      const root = p.querySelector(CONTENT_SEL) || p;
+      let bg = '', fg = '', big = 0, n = 0;
+      for (const el of root.querySelectorAll('*')) {
+        if (++n > MAX_ELS_PER_PANEL) break;
+        if (el instanceof SVGElement || el.tagName === 'CANVAS') continue;
+        const cs = getComputedStyle(el);
+        if (!bg && cs.backgroundImage !== 'none') bg = colorsIn(cs.backgroundImage);
+        else if (!bg && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') bg = colorsIn(cs.backgroundColor);
+        const own = ownText(el);
+        const size = parseFloat(cs.fontSize) || 0;
+        if (own && size > big) { big = size; fg = colorsIn(cs.color) + ' "' + own.slice(0, 12) + '"'; }
+      }
+      const tag = document.createElement('div');
+      if (r.red) tag.className = 'gsa-dred';
+      tag.textContent = (r.red ? 'RED ' + r.value : 'ok') + '  ' + (panelTitle(p) || '(untitled)').slice(0, 24) +
+        '\nbg ' + (bg || '-') + '\nfg ' + (fg || '-');
+      tag.style.left = Math.max(0, rect.left + 3) + 'px';
+      tag.style.top = Math.max(0, rect.top + 3) + 'px';
+      tag.style.maxWidth = Math.max(120, rect.width - 6) + 'px';
+      debugLayer.appendChild(tag);
+    });
+  }
+
+  function toggleDebug() {
+    debugOn = !debugOn;
+    if (debugOn) renderDebug();
+    else if (debugLayer) { debugLayer.remove(); debugLayer = null; }
+  }
+
+  /* ---- full stop (used when the bookmark is clicked again) --------------- */
+  function stopAll() {
+    stopped = true;
+    timers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
+    stopTone();
+    stopGlow();
+    window.removeEventListener('resize', onResize);
+    [hud, glow, style, debugLayer].forEach(function (el) { if (el) el.remove(); });
+    try { ctx.close(); } catch (e) { /* ignore */ }
+    if (window.__gsa === self) window.__gsa = null;
+  }
+
   /* ---- boot -------------------------------------------------------------- */
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   renderMute();
   updateUI();
   bootChime();
-  setInterval(check, CHECK_EVERY_MS);
-  setTimeout(check, FIRST_CHECK_MS);
-  if (SWEEP_ON_LOAD) setTimeout(sweep, 1500);
-  if (SWEEP_EVERY_MS > 0) setInterval(sweep, SWEEP_EVERY_MS);
+  every(check, CHECK_EVERY_MS);
+  later(check, FIRST_CHECK_MS);
+  if (SWEEP_ON_LOAD) later(sweep, 1500);
+  if (SWEEP_EVERY_MS > 0) every(sweep, SWEEP_EVERY_MS);
 })();
