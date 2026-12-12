@@ -35,7 +35,7 @@
  * (Keep "//" and "/*" out of string literals — the build strips comments.)
  * ========================================================================== */
 (function () {
-  const VERSION = '2026.12.12';
+  const VERSION = '2026.12.12.2';
 
   /* Clicking the bookmark again replaces the copy already running in this
    * tab. Very old copies (before this version) can't be stopped from
@@ -67,6 +67,8 @@
   const SWEEP_EVERY_MS  = 0;       // >0 = re-sweep periodically (keeps off-screen
                                    // panels fresh on newer Grafana); 0 = off
   const MAX_ELS_PER_PANEL = 800;   // safety cap for huge tables
+  const CLEAR_AFTER_CHECKS = 3;    // a red panel must read not-red this many scans
+                                   // in a row before its alert clears (no flapping)
 
   /* Panels whose title is listed here are never treated as red. */
   const IGNORE = [];
@@ -125,6 +127,7 @@
   let lastFound = 0;
   let lastFiring = [];
   let wasRed = new Set();
+  const held = new Map();       // key -> { f: last firing item, miss: not-red scans }
   const acked = new Set();
   let sweeping = false;
   let lastPath = location.pathname;
@@ -267,14 +270,64 @@
     return hue <= 15 || hue >= 335;
   }
 
-  function hasRed(cssValue) {
-    if (!cssValue || cssValue === 'none') return false;
-    const re = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,\/]+([\d.]+))?/g;
+  /* Browsers report colours as rgb(), but also as color(srgb ...), oklch(),
+   * oklab(), lab(), color-mix() ... Instead of parsing each syntax, paint the
+   * colour on a 1x1 canvas and read the pixel back as plain RGBA. */
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 1;
+  const c2 = cv.getContext('2d', { willReadFrequently: true });
+  const colourCache = new Map();
+  const SENTINEL = '#010203';
+
+  function toRGBA(tok) {
+    if (colourCache.has(tok)) return colourCache.get(tok);
+    let res = null;
+    try {
+      c2.fillStyle = SENTINEL;
+      c2.fillStyle = tok;                       // ignored if tok is not a valid colour
+      if (c2.fillStyle !== SENTINEL || tok.toLowerCase() === SENTINEL) {
+        c2.clearRect(0, 0, 1, 1);
+        c2.fillRect(0, 0, 1, 1);
+        const d = c2.getImageData(0, 0, 1, 1).data;
+        res = [d[0], d[1], d[2], d[3] / 255];
+      }
+    } catch (e) { res = null; }
+    if (colourCache.size > 2000) colourCache.clear();
+    colourCache.set(tok, res);
+    return res;
+  }
+
+  /* every colour function (with balanced, nested brackets) and #hex in a value */
+  function colourTokens(css) {
+    const out = [];
+    if (!css || css === 'none') return out;
+    css = css.replace(/url\([^)]*\)/g, '');
+    const re = /(?<![\w-])(?:color-mix|rgba?|hsla?|hwb|oklab|oklch|lab|lch|color)\(/gi;
     let m;
-    while ((m = re.exec(cssValue))) {
-      if (redRGB(+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4])) return true;
+    while ((m = re.exec(css))) {
+      let depth = 1, i = re.lastIndex;
+      while (i < css.length && depth) {
+        const ch = css[i++];
+        if (ch === '(') depth++; else if (ch === ')') depth--;
+      }
+      out.push(css.slice(m.index, i));
+      re.lastIndex = i;
     }
-    return false;
+    (css.replace(/(?<![\w-])(?:color-mix|rgba?|hsla?|hwb|oklab|oklch|lab|lch|color)\([^)]*\)?/gi, '')
+        .match(/#[0-9a-f]{3,8}\b/gi) || []).forEach(function (h) { out.push(h); });
+    return out;
+  }
+
+  function tokenIsRed(tok) {
+    const c = toRGBA(tok);
+    if (c) return redRGB(c[0], c[1], c[2], c[3]);
+    /* browser could not paint it (e.g. very new syntax): try colours nested inside */
+    const inner = tok.slice(tok.indexOf('(') + 1, -1);
+    return colourTokens(inner).some(tokenIsRed);
+  }
+
+  function hasRed(cssValue) {
+    return colourTokens(cssValue).some(tokenIsRed);
   }
 
   function ownText(el) {
@@ -291,9 +344,32 @@
       return !hud.contains(p) && !p.querySelector('.dashboard-row');
     });
     /* keep the innermost match so each panel is counted once */
-    return all.filter(function (p) {
+    const panels = all.filter(function (p) {
       return !all.some(function (q) { return q !== p && p.contains(q); });
     });
+    return panels.length ? panels : valuePanels();
+  }
+
+  /* Fallback when a Grafana build has none of the known panel markers:
+   * start from every short numeric text on screen ("34", "100%", "1.24 ms")
+   * and walk up while the surrounding text stays small — that box is a tile. */
+  const NUM_RE = /^-?[\d.,]+\s?[a-zA-Z\u00b5%\/]{0,5}$/;
+  function valuePanels() {
+    const found = new Set();
+    for (const leaf of document.querySelectorAll('div,span,p,h1,h2,h3,h4,h5,h6')) {
+      if (leaf.children.length || hud.contains(leaf)) continue;
+      const t = leaf.textContent.trim();
+      if (!t || t.length > 14 || !NUM_RE.test(t) || leaf.offsetParent === null) continue;
+      let node = leaf, ok = true;
+      for (let i = 0; i < 12 && node.parentElement && node.parentElement !== document.body; i++) {
+        const up = node.parentElement;
+        if (up.matches('table,[role="table"],[role="grid"],[role="row"],.rdg')) { ok = false; break; }
+        if (up.innerText.length > t.length + 80) break;
+        node = up;
+      }
+      if (ok && node !== leaf) found.add(node);
+    }
+    return Array.from(found);
   }
 
   function panelTitle(p) {
@@ -426,9 +502,18 @@
       const value = r.red ? r.value : ruleHit(title, r.texts);
       if (value === null) continue;
       nowRed.add(key);
-      firing.push({ key: key, title: title, value: value, el: p });
+      const item = { key: key, title: title, value: value, el: p };
+      firing.push(item);
+      held.set(key, { f: item, miss: 0 });
       if (!wasRed.has(key) && !acked.has(key)) freshAlert = true;
     }
+    /* hold an alert through brief not-red blips (refresh / re-render) */
+    held.forEach(function (h, k) {
+      if (nowRed.has(k)) return;
+      if (++h.miss >= CLEAR_AFTER_CHECKS) { held.delete(k); return; }
+      nowRed.add(k);
+      firing.push(h.f);
+    });
     acked.forEach(function (k) { if (!nowRed.has(k)) acked.delete(k); });
     wasRed = nowRed;
     lastFound = panels.length;
@@ -731,8 +816,7 @@
   let debugLayer = null;
 
   function colorsIn(v) {
-    return (String(v).match(/(rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) || [])
-      .slice(0, 2).join(' ');
+    return colourTokens(String(v)).slice(0, 2).join(' ');
   }
 
   function renderDebug() {
