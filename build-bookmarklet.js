@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Regenerates grafana-noc-alert.bookmarklet.txt and the drag button in
- * install.html from grafana-noc-alert.src.js.   Usage: node build-bookmarklet.js
+ * v2.html from grafana-noc-alert.src.js. v1.html and
+ * grafana-noc-alert.v1.bookmarklet.txt are frozen and never rebuilt.   Usage: node build-bookmarklet.js
  *
  * - strips comments and indentation
  * - keeps line breaks as %0A (avoids any semicolon / ASI problems)
@@ -30,13 +31,21 @@ if (decodeURIComponent(bookmarklet.slice('javascript:'.length)) !== code) {
 
 fs.writeFileSync(path.join(dir, 'grafana-noc-alert.bookmarklet.txt'), bookmarklet + '\n');
 
-const htmlPath = path.join(dir, 'install.html');
+const htmlPath = path.join(dir, 'v2.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
 const attr = bookmarklet
   .replace(/&/g, '&amp;').replace(/"/g, '&quot;')
   .replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const out = html.replace(/(<a class="bm" href=")[^"]*(")/, (_, a, b) => a + attr + b);
-if (out === html && !html.includes(attr)) throw new Error('drag button not found in install.html');
+if (out === html && !html.includes(attr)) throw new Error('drag button not found in v2.html');
 fs.writeFileSync(htmlPath, out);
 
-console.log('bookmarklet: ' + bookmarklet.length + ' chars -> bookmarklet.txt + install.html');
+console.log('bookmarklet: ' + bookmarklet.length + ' chars -> bookmarklet.txt + v2.html');
+
+/* the frozen v1 page must still carry exactly the frozen v1 bookmarklet */
+const v1 = fs.readFileSync(path.join(dir, 'grafana-noc-alert.v1.bookmarklet.txt'), 'utf8').trim();
+const v1Attr = v1.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+if (!fs.readFileSync(path.join(dir, 'v1.html'), 'utf8').includes('<a class="bm" href="' + v1Attr + '"')) {
+  throw new Error('v1.html no longer matches grafana-noc-alert.v1.bookmarklet.txt');
+}
+console.log('v1: frozen page and bookmarklet match');
