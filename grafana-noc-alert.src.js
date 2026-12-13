@@ -276,6 +276,7 @@
    * TAB + SCREEN GLOW
    * ======================================================================= */
   let origTitle = null;
+  let ourTitle = null;          // the last title Watchtower wrote
   let pulseState = false;
   let pulseTimer = null;
 
@@ -285,9 +286,11 @@
     if (origTitle === null) origTitle = document.title;
     if (pulseTimer) return;
     pulseTimer = setInterval(function () {
+      if (document.title !== ourTitle) origTitle = document.title;   // Grafana renamed the tab
       pulseState = !pulseState;
       const n = activeCount;
       document.title = (pulseState ? '🔴 ' : '⚠️ ') + n + ' ALERT' + (n === 1 ? '' : 'S');
+      ourTitle = document.title;
       drawFavicon(n, pulseState);
     }, PULSE_EVERY_MS);
   }
@@ -295,7 +298,9 @@
   function stopGlow() {
     glow.classList.remove('gsa-on', 'gsa-quiet');
     if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = null; }
-    if (origTitle !== null) { document.title = origTitle; origTitle = null; }
+    if (origTitle !== null && document.title === ourTitle) document.title = origTitle;
+    origTitle = null;
+    ourTitle = null;
     restoreFavicon();
   }
 
