@@ -33,6 +33,14 @@ Source &amp; docs: <a href="https://github.com/hrushikeshkuwlekar/grafana-watcht
 prefix when you do, so it becomes a web search / bad URL. If you do, Chrome shows a “site can’t be reached” error.
 A bookmarklet only works when saved as a <b>bookmark</b> and clicked.
 </div>
+<h3>New in v2</h3>
+<ul>
+<li><b>👁 Eye:</b> keeps the screen awake on a wall display. Open eye = on, closed eye = off. Needs an HTTPS Grafana.</li>
+<li><b>🔔 Bell:</b> spoken alerts, e.g. “Disk Used, 95 percent”. Off until you switch it on.</li>
+<li><b>Desktop notifications</b> for a new red alert while the Grafana tab is hidden (asked on your first click on the HUD; needs HTTPS).</li>
+<li><b>Watchdog:</b> an amber alarm when the dashboard can’t be watched any more: panels gone, the login form showing, or every panel showing “No data” for a minute.</li>
+<li><b>Firing duration</b> on every alert in the hover card, oldest first.</li>
+</ul>
 <h3>If you can’t drag</h3>
 <ol>
 <li>Show the bookmarks bar: <code>⌘⇧B</code> (Mac) / <code>Ctrl+Shift+B</code>.</li>
@@ -49,6 +57,7 @@ A bookmarklet only works when saved as a <b>bookmark</b> and clicked.
 <li>A small HUD appears bottom-right. Cyan = all clear, red = alerts firing.</li>
 <li>When a panel goes red the screen edge glows red and a light chime plays (repeats every 7.5&nbsp;s).</li>
 <li><b>✓</b> acknowledges the current alerts: the chime stops and the glow dims. A <i>new</i> alert re-arms it.</li>
+<li><b>Eye</b> keeps the screen awake; <b>bell</b> switches spoken alerts; both are remembered for this Grafana.</li>
 <li><b>Speaker icon</b> mutes / unmutes all sound.</li>
 </ul>
 </body>

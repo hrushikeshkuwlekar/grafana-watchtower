@@ -29,7 +29,12 @@
  *   ◎  Reactor ring — re-sweep the dashboard
  *   ✓  Acknowledge — stops the tone for the alerts currently firing.
  *      A NEW panel going red re-arms it. Cleared alerts are forgotten.
+ *   👁  Eye — keep the screen awake (Screen Wake Lock; needs HTTPS)
+ *   🔔 Bell — spoken alerts on / off
  *   🔈 Mute toggle — silences all sound.
+ *
+ * v2 also: firing duration per alert, desktop notifications while the tab
+ * is hidden, and a watchdog (amber) when the dashboard can't be watched.
  *
  * Do NOT edit grafana-noc-alert.bookmarklet.txt by hand. Edit this file, then
  * run:  node build-bookmarklet.js
