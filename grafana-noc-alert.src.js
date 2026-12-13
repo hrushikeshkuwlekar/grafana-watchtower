@@ -74,8 +74,6 @@
                                    // before it alarms (1 = on the first red scan)
 
   /* ---- v2 features ------------------------------------------------------- */
-  const WARNING_TIER  = true;      // orange panels: amber glow + one soft chime,
-                                   // never repeated, no acknowledge needed
   const WATCHDOG      = true;      // amber alarm when the dashboard can no longer
                                    // be watched (panels gone, login form, all No data)
   const WATCHDOG_AFTER_MS  = 60000;  // how long a problem must last before alarming
@@ -187,9 +185,6 @@
   const pending = new Map();    // key -> red scans so far, for panels not alarming yet
   const acked = new Set();
   const since = new Map();      // key -> when that alert started (kept through the hold)
-  const warnHeld = new Map();   // orange panels: key -> { f, miss }
-  const warnSince = new Map();
-  let lastWarn = [];
   let dogArmed = false;         // panels have been seen on this dashboard
   let dogProblem = '';          // what is wrong right now ('' = nothing)
   let dogSince = 0;             // when that started
@@ -249,13 +244,6 @@
       note(b, n[1], n[0], 0.6, 0.6);           // body
       note(b, n[1] * 2, n[0], 0.25, 0.08);     // faint shimmer overtone
     });
-  }
-
-  /* warning: one soft, lower, descending chime (never repeated) */
-  function warnChime() {
-    if (muted || !audioOk()) return;
-    const b = newBus(VOLUME * 0.6);
-    [[0, 784], [0.2, 587.3]].forEach(function (n) { note(b, n[1], n[0], 0.7, 0.45); });
   }
 
   /* watchdog: two soft, low taps */
@@ -416,30 +404,6 @@
     return colourTokens(cssValue).some(tokenIsRed);
   }
 
-  /* Grafana orange (warning): #FF9830, #FF780A, #FA6400, #F5B73B, #FFB357
-   * (hue ~24-41). Yellow (#FADE2A, ~52) is NOT orange. Separate from the
-   * red test above, which is unchanged. */
-  function orangeRGB(r, g, b, a) {
-    if (a < 0.35) return false;
-    r /= 255; g /= 255; b /= 255;
-    const max = Math.max(r, g, b);
-    const d = max - Math.min(r, g, b);
-    if (max !== r || d < 0.25) return false;
-    const hue = 60 * (((g - b) / d + 6) % 6);
-    return hue >= 18 && hue <= 45;
-  }
-
-  function tokenIsOrange(tok) {
-    const c = toRGBA(tok);
-    if (c) return orangeRGB(c[0], c[1], c[2], c[3]);
-    const inner = tok.slice(tok.indexOf('(') + 1, -1);
-    return colourTokens(inner).some(tokenIsOrange);
-  }
-
-  function hasOrange(cssValue) {
-    return colourTokens(cssValue).some(tokenIsOrange);
-  }
-
   function ownText(el) {
     let s = '';
     for (const n of el.childNodes) if (n.nodeType === 3) s += n.nodeValue;
@@ -523,7 +487,6 @@
     const els = (p.querySelector(CONTENT_SEL) || p).querySelectorAll('*');
     const texts = [];
     let redValue = null;
-    let warnValue = null;
     let n = 0;
     for (const el of els) {
       if (++n > MAX_ELS_PER_PANEL) break;
@@ -546,17 +509,9 @@
                     par.textContent.trim().length <= 20) ? par.textContent.trim() : own;
       } else if ((hasRed(cs.backgroundColor) || hasRed(cs.backgroundImage)) && el.textContent.trim()) {
         redValue = el.textContent.trim();
-      } else if (WARNING_TIER && warnValue === null) {
-        if (own && hasOrange(cs.color)) {
-          const par = el.parentElement;
-          warnValue = (par && par !== p && hasOrange(getComputedStyle(par).color) &&
-                       par.textContent.trim().length <= 20) ? par.textContent.trim() : own;
-        } else if ((hasOrange(cs.backgroundColor) || hasOrange(cs.backgroundImage)) && el.textContent.trim()) {
-          warnValue = el.textContent.trim();
-        }
       }
     }
-    return { red: redValue !== null, value: redValue, texts: texts, warn: redValue === null ? warnValue : null };
+    return { red: redValue !== null, value: redValue, texts: texts };
   }
 
   function ruleHit(title, texts) {
@@ -615,9 +570,6 @@
       acked.clear();
       pending.clear();
       since.clear();
-      warnHeld.clear();
-      warnSince.clear();
-      lastWarn = [];
       dogArmed = false;
       dogProblem = dogActive = '';
       dogAcked = false;
@@ -634,7 +586,6 @@
     const redSeen = new Set();
     const seen = {};
     const fresh = [];
-    const warnNow = [];
     let freshAlert = false;
     let grid = null;
     for (const p of panels) {
@@ -644,10 +595,7 @@
       const key = panelKey(p, title, seen);
       const r = readPanel(p, !!RULES[title]);
       const value = r.red ? r.value : ruleHit(title, r.texts);
-      if (value === null) {
-        if (r.warn !== null) warnNow.push({ key: key, title: title, value: r.warn, el: p });
-        continue;
-      }
+      if (value === null) continue;
       redSeen.add(key);
       if (!held.has(key)) {                         // not alarming yet
         const n = (pending.get(key) || 0) + 1;
@@ -668,20 +616,6 @@
       nowRed.add(k);
       firing.push(h.f);
     });
-    /* warnings: same hold as red, and a panel that is red is never a warning */
-    let freshWarn = false;
-    const warnKeys = new Set();
-    warnNow.forEach(function (w) {
-      if (nowRed.has(w.key)) return;
-      warnKeys.add(w.key);
-      if (!warnHeld.has(w.key)) { freshWarn = true; warnSince.set(w.key, Date.now()); }
-      warnHeld.set(w.key, { f: w, miss: 0 });
-    });
-    warnHeld.forEach(function (h, k) {
-      if (warnKeys.has(k)) return;
-      if (nowRed.has(k) || ++h.miss >= CLEAR_AFTER_CHECKS) { warnHeld.delete(k); warnSince.delete(k); }
-    });
-    lastWarn = Array.from(warnHeld.values()).map(function (h) { return h.f; });
     watch(panels);
     pending.forEach(function (n, k) { if (!redSeen.has(k)) pending.delete(k); });
     acked.forEach(function (k) { if (!nowRed.has(k)) acked.delete(k); });
@@ -690,7 +624,6 @@
     lastFiring = firing;
     lastScanAt = new Date();
     refresh(freshAlert);
-    if (freshWarn && unackedCount === 0) warnChime();     // red keeps priority
     if (dogActive && !dogAcked && unackedCount === 0 && Date.now() - dogTone >= WATCHDOG_REPEAT_MS) {
       dogChime();
       dogTone = Date.now();
@@ -733,8 +666,8 @@
     else if (Date.now() - dogSince >= WATCHDOG_AFTER_MS) { dogActive = problem; dogAcked = false; dogTone = 0; }
   }
 
-  /* amber = warnings or the watchdog, with no red alert */
-  function amberOn() { return lastWarn.length > 0 || !!dogActive; }
+  /* amber = the watchdog is alarming and nothing is red */
+  function amberOn() { return !!dogActive; }
 
   function refresh(freshAlert) {
     activeCount = lastFiring.length;
@@ -747,7 +680,7 @@
     }
     if (activeCount > 0) startGlow(); else stopGlow();
     glow.classList.toggle('gsa-amber', activeCount === 0 && amberOn());
-    glow.classList.toggle('gsa-dq', activeCount === 0 && !lastWarn.length && !!dogActive && dogAcked);
+    glow.classList.toggle('gsa-dq', activeCount === 0 && !!dogActive && dogAcked);
     updateUI();
   }
 
@@ -877,10 +810,10 @@
     '.gsa-item.gsa-acked i,.gsa-item.gsa-acked small{color:#7dffb0}',
     '.gsa-item.gsa-acked span,.gsa-item.gsa-acked b{opacity:.6}',
     '.gsa-ok{padding:4px 0;color:#7dffb0;letter-spacing:.14em}',
-    '.gsa-item.gsa-warn i,.gsa-item.gsa-warn small{color:#ffb454}',
-    '.gsa-item.gsa-warn span{color:#ffe9cc}',
-    '.gsa-item.gsa-warn:hover{background:rgba(255,170,60,.12)}',
+    '.gsa-item.gsa-dog i,.gsa-item.gsa-dog small{color:#ffb454}',
+    '.gsa-item.gsa-dog span{color:#ffe9cc}',
     '.gsa-item.gsa-dog{cursor:default}',
+    '.gsa-item.gsa-dog:hover{background:rgba(255,170,60,.12)}',
     '.gsa-dbg div{position:fixed;z-index:2147483644;pointer-events:none;max-width:260px;box-sizing:border-box;padding:3px 5px;border-radius:4px;',
     'background:rgba(0,0,0,.85);color:#e6fdff;border:1px solid #5a6b74;font:9.5px/1.3 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}',
     '.gsa-dbg div.gsa-dred{border-color:#ff3b3b;color:#ffd0d0}',
@@ -1155,7 +1088,7 @@
   };
 
   /* "since 14:02 · 12m" */
-  function sinceText(key, map) { return ageText((map || since).get(key)); }
+  function sinceText(key) { return ageText(since.get(key)); }
 
   function ageText(t) {
     if (!t) return '';
@@ -1166,17 +1099,15 @@
   }
 
   /* oldest alert first; alerts that started together keep on-screen order */
-  function byAgeIn(list, map) {
+  function byAge(list) {
     return list.map(function (f, i) { return { f: f, i: i }; }).sort(function (a, b) {
-      return ((map.get(a.f.key) || 0) - (map.get(b.f.key) || 0)) || (a.i - b.i);
+      return ((since.get(a.f.key) || 0) - (since.get(b.f.key) || 0)) || (a.i - b.i);
     }).map(function (x) { return x.f; });
   }
-  function byAge(list) { return byAgeIn(list, since); }
 
   function updateUI() {
     const n = lastFiring.length;
 
-    const w = lastWarn.length;
     hud.classList.toggle('gsa-red', n > 0);
     hud.classList.toggle('gsa-amber', n === 0 && amberOn());
     hud.classList.toggle('gsa-sweep', sweeping);
@@ -1185,8 +1116,6 @@
       sub.textContent = 'Sweeping · ' + lastFound;
     } else if (n === 0 && dogActive) {
       sub.textContent = 'Watchdog' + (dogAcked ? ' · ack’d' : '');
-    } else if (n === 0 && w > 0) {
-      sub.textContent = w + ' warn of ' + lastFound;
     } else if (n === 0) {
       sub.textContent = lastFound ? 'All ' + lastFound + ' nominal' : 'Searching…';
     } else if (unackedCount === 0) {
@@ -1205,8 +1134,7 @@
     /* ---- hover detail card ---- */
     const ackN = n - unackedCount;
     popTitle.textContent = n ? '▲ ' + n + ' alert' + (n === 1 ? '' : 's')
-      : dogActive ? '◆ Watchdog'
-      : w ? '◆ ' + w + ' warning' + (w === 1 ? '' : 's') : 'All systems nominal';
+      : dogActive ? '◆ Watchdog' : 'All systems nominal';
     popCount.textContent = ackN ? ackN + ' ack’d' : '';
     popMeta.textContent = (sweeping ? 'Sweeping dashboard · ' : '') + 'Watching ' + lastFound +
       ' panel' + (lastFound === 1 ? '' : 's') +
@@ -1216,7 +1144,7 @@
     popItems.textContent = '';
     if (dogActive) {
       const row = document.createElement('div');
-      row.className = 'gsa-item gsa-warn gsa-dog' + (dogAcked ? ' gsa-acked' : '');
+      row.className = 'gsa-item gsa-dog' + (dogAcked ? ' gsa-acked' : '');
       const ico = document.createElement('i');
       ico.textContent = dogAcked ? '✓' : '◆';
       const name = document.createElement('span');
@@ -1246,22 +1174,6 @@
       val.textContent = f.value;
       const state = document.createElement('small');
       state.textContent = (isAck ? 'Acknowledged' : 'Firing') + sinceText(f.key);
-      row.append(ico, name, val, state);
-      row.onclick = function () { jumpTo(f.el); };
-      popItems.appendChild(row);
-    });
-    byAgeIn(lastWarn, warnSince).forEach(function (f) {
-      const row = document.createElement('div');
-      row.className = 'gsa-item gsa-warn';
-      row.title = 'Jump to panel';
-      const ico = document.createElement('i');
-      ico.textContent = '◆';
-      const name = document.createElement('span');
-      name.textContent = f.title;
-      const val = document.createElement('b');
-      val.textContent = f.value;
-      const state = document.createElement('small');
-      state.textContent = 'Warning' + sinceText(f.key, warnSince);
       row.append(ico, name, val, state);
       row.onclick = function () { jumpTo(f.el); };
       popItems.appendChild(row);
