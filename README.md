@@ -1,5 +1,7 @@
 # Grafana Watchtower — Sound Alerts & Red Screen Glow for Any Grafana Dashboard
 
+*Watchtower: audible alarms for any Grafana screen. Powered by **JARVIS**, a **J**avaScript **A**larm for **R**ed **V**alues **I**n **S**creens.*
+
 **Grafana Watchtower** is a free, zero-install **Grafana bookmarklet** that turns any Grafana dashboard into an audible NOC alarm. When a panel turns red, it **plays an alert sound**, makes the **whole screen glow red**, and **flashes the browser tab** with a live alert count. You don't need a Grafana plugin, a server, an API key or admin rights. Click a bookmark and the dashboard starts watching itself.
 
 It's built for **NOC wall screens, SRE on-call desks and Kubernetes monitoring dashboards**, where someone has to *notice* a red panel even when they aren't looking at the screen.

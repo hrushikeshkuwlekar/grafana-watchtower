@@ -1,5 +1,6 @@
 /* ============================================================================
  * Grafana Watchtower  —  readable source
+ * Powered by JARVIS: JavaScript Alarm for Red Values In Screens.
  * ----------------------------------------------------------------------------
  * Works on ANY Grafana dashboard — no list of titles needed.
  *
@@ -35,7 +36,7 @@
  * (Keep "//" and "/*" out of string literals — the build strips comments.)
  * ========================================================================== */
 (function () {
-  const VERSION = '2026.12.13.1';
+  const VERSION = '2026.12.13.2';
 
   /* Clicking the bookmark again replaces the copy already running in this
    * tab. Very old copies (before this version) can't be stopped from
@@ -843,7 +844,7 @@
     popMeta.textContent = (sweeping ? 'Sweeping dashboard · ' : '') + 'Watching ' + lastFound +
       ' panel' + (lastFound === 1 ? '' : 's') +
       (lastScanAt ? ' · last scan ' + lastScanAt.toLocaleTimeString() : '') + (muted ? ' · muted' : '') +
-      ' · v' + VERSION;
+      ' · JARVIS engine v' + VERSION;
 
     popItems.textContent = '';
     if (n === 0) {
