@@ -36,7 +36,7 @@
  * (Keep "//" and "/*" out of string literals — the build strips comments.)
  * ========================================================================== */
 (function () {
-  const VERSION = '2026.12.13.2';
+  const VERSION = '2.0.0';
 
   /* Clicking the bookmark again replaces the copy already running in this
    * tab. Very old copies (before this version) can't be stopped from
@@ -72,6 +72,18 @@
                                    // in a row before its alert clears (no flapping)
   const RAISE_AFTER_CHECKS = 1;    // a panel must read red this many scans in a row
                                    // before it alarms (1 = on the first red scan)
+
+  /* ---- v2 features ------------------------------------------------------- */
+  const WARNING_TIER  = true;      // orange panels: amber glow + one soft chime,
+                                   // never repeated, no acknowledge needed
+  const WATCHDOG      = true;      // amber alarm when the dashboard can no longer
+                                   // be watched (panels gone, login form, all No data)
+  const WATCHDOG_AFTER_MS  = 60000;  // how long a problem must last before alarming
+  const WATCHDOG_REPEAT_MS = 60000;  // soft re-chime until acknowledged or fixed
+  const NOTIFY        = true;      // desktop notification for a new red alert while
+                                   // the tab is hidden (asks permission on first HUD click)
+  /* Screen wake lock (eye button) and spoken alerts (bell button) are switched
+   * in the HUD; both start off and the choice is remembered per Grafana site. */
 
   /* Panels whose title is listed here are never treated as red. */
   const IGNORE = [];
