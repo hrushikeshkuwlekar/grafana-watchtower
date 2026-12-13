@@ -609,7 +609,7 @@
     lastFiring = firing;
     lastScanAt = new Date();
     refresh(freshAlert);
-    if (fresh.length) notify(fresh);
+    if (fresh.length) { notify(fresh); speakAlerts(fresh); }
     if (debugOn) renderDebug();
   }
 
@@ -717,6 +717,9 @@
     '.gsa-eye.gsa-na{opacity:.5}',
     '.gsa-eye.gsa-na .gsa-es{opacity:1}',
     '@keyframes gsa-pupil{0%,100%{opacity:.55}50%{opacity:1}}',
+    /* bell: spoken alerts on (waves) / off (slash, dimmed) */
+    '.gsa-voice.gsa-off{opacity:.6}',
+    '.gsa-voice.gsa-on{color:#5ff7ff;border-color:rgba(95,247,255,.85);background:rgba(95,247,255,.1)}',
     /* drag */
     '.gsa-hud{cursor:grab;user-select:none;touch-action:none}',
     '.gsa-hud.gsa-dragging{cursor:grabbing;transition:none}',
@@ -763,6 +766,9 @@
   const ICON_ACK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const ICON_ON  = '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   const ICON_OFF = '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  const BELL = '<path d="M6 16.5h12l-1.6-2.2V10.2a4.4 4.4 0 0 0-8.8 0v4.1z"/><path d="M10.3 19.2a1.8 1.8 0 0 0 3.4 0"/>';
+  const ICON_VOICE_ON  = '<svg viewBox="0 0 24 24">' + BELL + '<path d="M3.4 9a8.5 8.5 0 0 1 1.9-3.6M20.6 9a8.5 8.5 0 0 0-1.9-3.6"/></svg>';
+  const ICON_VOICE_OFF = '<svg viewBox="0 0 24 24">' + BELL + '<path d="M4 4l16 16"/></svg>';
   const ICON_EYE = '<svg viewBox="0 0 24 24">' +
     '<g class="gsa-eo"><path d="M2.5 12s3.6-6 9.5-6 9.5 6 9.5 6-3.6 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></g>' +
     '<g class="gsa-ec"><path d="M2.5 11s3.6 5 9.5 5 9.5-5 9.5-5"/><path d="M6.2 14.3l-1.3 2M10.1 15.8l-.4 2.4M13.9 15.8l.4 2.4M17.8 14.3l1.3 2"/></g>' +
@@ -779,6 +785,7 @@
       '<div class="gsa-txt"><div class="gsa-name" title="Drag to move · double-click to reset position">WATCHTOWER</div><div class="gsa-sub">Initializing…</div></div>' +
       '<button class="gsa-btn gsa-ack" disabled></button>' +
       '<button class="gsa-btn gsa-eye"></button>' +
+      '<button class="gsa-btn gsa-voice"></button>' +
       '<button class="gsa-btn gsa-mute"></button>' +
     '</div>' +
     '<div class="gsa-pop"><div class="gsa-card">' +
@@ -796,6 +803,7 @@
   const ackBtn = hud.querySelector('.gsa-ack');
   const muteBtn = hud.querySelector('.gsa-mute');
   const eyeBtn = hud.querySelector('.gsa-eye');
+  const voiceBtn = hud.querySelector('.gsa-voice');
   ackBtn.innerHTML = ICON_ACK;
   eyeBtn.innerHTML = ICON_EYE;
   hud.querySelector('.gsa-core').onclick = function (e) {
@@ -941,17 +949,70 @@
     renderEye();
   };
 
+  /* ---- spoken alerts (bell) --------------------------------------------- */
+  const VOICE_KEY = 'gsa-voice';
+  const canSpeak = 'speechSynthesis' in window;
+  let voiceOn = false;
+  try { voiceOn = localStorage.getItem(VOICE_KEY) === '1'; } catch (e) { /* ignore */ }
+
+  function say(text) {
+    if (!canSpeak) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.volume = Math.min(1, VOLUME * 2.5);
+    speechSynthesis.speak(u);
+  }
+
+  function hush() { if (canSpeak) speechSynthesis.cancel(); }
+
+  /* "Disk Used, 95 percent" */
+  function spoken(f) {
+    const v = String(f.value).replace(/%/g, ' percent').replace(/(\d)\s?ms\b/g, '$1 milliseconds');
+    return f.title + ', ' + v;
+  }
+
+  /* after the chime, once per new red alert (never for repeats) */
+  function speakAlerts(items) {
+    if (!voiceOn || !canSpeak) return;
+    later(function () {
+      if (!voiceOn || muted) return;
+      const still = items.filter(function (f) { return held.has(f.key) && !acked.has(f.key); });
+      if (!still.length) return;
+      if (still.length === 1) { say(spoken(still[0])); return; }
+      const names = still.slice(0, 3).map(spoken).join('. ');
+      say(still.length + ' new alerts: ' + names + (still.length > 3 ? '. And ' + (still.length - 3) + ' more.' : '.'));
+    }, 1700);
+  }
+
+  function renderVoice() {
+    voiceBtn.innerHTML = voiceOn ? ICON_VOICE_ON : ICON_VOICE_OFF;
+    voiceBtn.classList.toggle('gsa-on', voiceOn);
+    voiceBtn.classList.toggle('gsa-off', !voiceOn);
+    voiceBtn.title = canSpeak ? 'Spoken alerts: ' + (voiceOn ? 'on' : 'off') : 'Spoken alerts: not supported by this browser';
+    voiceBtn.setAttribute('aria-label', voiceBtn.title);
+    voiceBtn.setAttribute('aria-pressed', String(voiceOn));
+  }
+
+  voiceBtn.onclick = function () {
+    if (!canSpeak) return;
+    voiceOn = !voiceOn;
+    try { localStorage.setItem(VOICE_KEY, voiceOn ? '1' : '0'); } catch (e) { /* ignore */ }
+    hush();
+    if (voiceOn && !muted) say('Spoken alerts on');
+    renderVoice();
+  };
+
   hud.addEventListener('click', askNotify, true);
 
   ackBtn.onclick = function () {
     lastFiring.forEach(function (f) { acked.add(f.key); closeNote(f.key); });
     stopTone();
+    hush();
     refresh(false);
   };
 
   muteBtn.onclick = function () {
     muted = !muted;
-    if (muted) stopTone(); else audioOk();
+    if (muted) { stopTone(); hush(); } else audioOk();
     renderMute();
   };
 
@@ -1095,6 +1156,7 @@
     stopTone();
     stopGlow();
     closeNotes();
+    hush();
     releaseWake();
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('resize', onResize);
@@ -1107,6 +1169,7 @@
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   renderMute();
   renderEye();
+  renderVoice();
   acquireWake();
   updateUI();
   bootChime();
