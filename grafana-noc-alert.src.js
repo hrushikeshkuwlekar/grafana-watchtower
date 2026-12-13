@@ -473,6 +473,10 @@
       if (redValue !== null) { if (wantTexts) continue; break; }
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      /* also skip red inside a hidden parent (display:none wrapper).
+       * display:contents has no box of its own but its text still shows. */
+      if (cs.display !== 'contents' && el.checkVisibility &&
+          !el.checkVisibility({ visibilityProperty: true })) continue;
       if (own && hasRed(cs.color)) {
         /* "91" + "%" live in sibling spans under a red parent: show "91%" */
         const par = el.parentElement;
