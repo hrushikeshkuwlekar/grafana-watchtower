@@ -186,6 +186,7 @@
   const held = new Map();       // key -> { f: last firing item, miss: not-red scans }
   const pending = new Map();    // key -> red scans so far, for panels not alarming yet
   const acked = new Set();
+  const since = new Map();      // key -> when that alert started (kept through the hold)
   let sweeping = false;
   let lastPath = location.pathname;
 
@@ -557,6 +558,7 @@
       held.clear();                                 // forget the old dashboard's alerts
       acked.clear();
       pending.clear();
+      since.clear();
       wasRed = new Set();
       lastFiring = [];
       refresh(false);
@@ -588,12 +590,13 @@
       const item = { key: key, title: title, value: value, el: p };
       firing.push(item);
       held.set(key, { f: item, miss: 0 });
+      if (!since.has(key)) since.set(key, Date.now());
       if (!wasRed.has(key) && !acked.has(key)) freshAlert = true;
     }
     /* hold an alert through brief not-red blips (refresh / re-render) */
     held.forEach(function (h, k) {
       if (nowRed.has(k)) return;
-      if (++h.miss >= CLEAR_AFTER_CHECKS) { held.delete(k); return; }
+      if (++h.miss >= CLEAR_AFTER_CHECKS) { held.delete(k); since.delete(k); return; }
       nowRed.add(k);
       firing.push(h.f);
     });
@@ -827,6 +830,23 @@
     renderMute();
   };
 
+  /* "since 14:02 · 12m" */
+  function sinceText(key) {
+    const t = since.get(key);
+    if (!t) return '';
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    const age = s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm'
+              : Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+    return ' · since ' + new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + age;
+  }
+
+  /* oldest alert first; alerts that started together keep on-screen order */
+  function byAge(list) {
+    return list.map(function (f, i) { return { f: f, i: i }; }).sort(function (a, b) {
+      return ((since.get(a.f.key) || 0) - (since.get(b.f.key) || 0)) || (a.i - b.i);
+    }).map(function (x) { return x.f; });
+  }
+
   function updateUI() {
     const n = lastFiring.length;
 
@@ -865,7 +885,7 @@
       ok.textContent = lastFound ? '✓ No red panels' : 'No Grafana panels found yet…';
       popItems.appendChild(ok);
     }
-    lastFiring.forEach(function (f) {
+    byAge(lastFiring).forEach(function (f) {
       const isAck = acked.has(f.key);
       const row = document.createElement('div');
       row.className = 'gsa-item' + (isAck ? ' gsa-acked' : '');
@@ -877,7 +897,7 @@
       const val = document.createElement('b');
       val.textContent = f.value;
       const state = document.createElement('small');
-      state.textContent = isAck ? 'Acknowledged' : 'Firing';
+      state.textContent = (isAck ? 'Acknowledged' : 'Firing') + sinceText(f.key);
       row.append(ico, name, val, state);
       row.onclick = function () { jumpTo(f.el); };
       popItems.appendChild(row);
