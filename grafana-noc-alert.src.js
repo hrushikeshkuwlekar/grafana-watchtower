@@ -69,6 +69,8 @@
   const MAX_ELS_PER_PANEL = 800;   // safety cap for huge tables
   const CLEAR_AFTER_CHECKS = 3;    // a red panel must read not-red this many scans
                                    // in a row before its alert clears (no flapping)
+  const RAISE_AFTER_CHECKS = 1;    // a panel must read red this many scans in a row
+                                   // before it alarms (1 = on the first red scan)
 
   /* Panels whose title is listed here are never treated as red. */
   const IGNORE = [];
@@ -169,6 +171,7 @@
   let lastFiring = [];
   let wasRed = new Set();
   const held = new Map();       // key -> { f: last firing item, miss: not-red scans }
+  const pending = new Map();    // key -> red scans so far, for panels not alarming yet
   const acked = new Set();
   let sweeping = false;
   let lastPath = location.pathname;
@@ -531,6 +534,7 @@
     const panels = findPanels();
     const firing = [];
     const nowRed = new Set();
+    const redSeen = new Set();
     const seen = {};
     let freshAlert = false;
     let grid = null;
@@ -542,6 +546,12 @@
       const r = readPanel(p);
       const value = r.red ? r.value : ruleHit(title, r.texts);
       if (value === null) continue;
+      redSeen.add(key);
+      if (!held.has(key)) {                         // not alarming yet
+        const n = (pending.get(key) || 0) + 1;
+        if (n < RAISE_AFTER_CHECKS) { pending.set(key, n); continue; }
+      }
+      pending.delete(key);
       nowRed.add(key);
       const item = { key: key, title: title, value: value, el: p };
       firing.push(item);
@@ -555,6 +565,7 @@
       nowRed.add(k);
       firing.push(h.f);
     });
+    pending.forEach(function (n, k) { if (!redSeen.has(k)) pending.delete(k); });
     acked.forEach(function (k) { if (!nowRed.has(k)) acked.delete(k); });
     wasRed = nowRed;
     lastFound = panels.length;
