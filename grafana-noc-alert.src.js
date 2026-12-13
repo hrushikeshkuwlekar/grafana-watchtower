@@ -559,6 +559,7 @@
       acked.clear();
       pending.clear();
       since.clear();
+      closeNotes();
       wasRed = new Set();
       lastFiring = [];
       refresh(false);
@@ -570,6 +571,7 @@
     const nowRed = new Set();
     const redSeen = new Set();
     const seen = {};
+    const fresh = [];
     let freshAlert = false;
     let grid = null;
     for (const p of panels) {
@@ -591,12 +593,12 @@
       firing.push(item);
       held.set(key, { f: item, miss: 0 });
       if (!since.has(key)) since.set(key, Date.now());
-      if (!wasRed.has(key) && !acked.has(key)) freshAlert = true;
+      if (!wasRed.has(key) && !acked.has(key)) { freshAlert = true; fresh.push(item); }
     }
     /* hold an alert through brief not-red blips (refresh / re-render) */
     held.forEach(function (h, k) {
       if (nowRed.has(k)) return;
-      if (++h.miss >= CLEAR_AFTER_CHECKS) { held.delete(k); since.delete(k); return; }
+      if (++h.miss >= CLEAR_AFTER_CHECKS) { held.delete(k); since.delete(k); closeNote(k); return; }
       nowRed.add(k);
       firing.push(h.f);
     });
@@ -607,6 +609,7 @@
     lastFiring = firing;
     lastScanAt = new Date();
     refresh(freshAlert);
+    if (fresh.length) notify(fresh);
     if (debugOn) renderDebug();
   }
 
@@ -621,6 +624,50 @@
     }
     if (activeCount > 0) startGlow(); else stopGlow();
     updateUI();
+  }
+
+  /* =========================================================================
+   * DESKTOP NOTIFICATIONS  —  only for a NEW red alert while the tab is hidden
+   * ======================================================================= */
+  const notes = new Map();      // key -> Notification
+  let notifyAsked = false;
+
+  function canNotify() {
+    return NOTIFY && window.isSecureContext && 'Notification' in window;
+  }
+
+  /* browsers only allow the permission request during a click */
+  function askNotify(e) {
+    if (notifyAsked || !e.target.closest('button,.gsa-core')) return;
+    notifyAsked = true;
+    if (canNotify() && Notification.permission === 'default') {
+      try { Notification.requestPermission(); } catch (err) { /* ignore */ }
+    }
+  }
+
+  function dashName() {
+    return String(origTitle !== null ? origTitle : document.title).split(' - ')[0];
+  }
+
+  function notify(items) {
+    if (!canNotify() || Notification.permission !== 'granted' || !document.hidden) return;
+    items.forEach(function (f) {
+      try {
+        const n = new Notification('Watchtower · ' + f.title, { body: f.value + ' · ' + dashName(), tag: f.key, silent: muted });
+        n.onclick = function () { window.focus(); jumpTo(f.el); n.close(); };
+        notes.set(f.key, n);
+      } catch (err) { /* e.g. not allowed from a page on this platform */ }
+    });
+  }
+
+  function closeNote(k) {
+    const n = notes.get(k);
+    if (n) { n.close(); notes.delete(k); }
+  }
+
+  function closeNotes() {
+    notes.forEach(function (n) { n.close(); });
+    notes.clear();
   }
 
   /* =========================================================================
@@ -894,8 +941,10 @@
     renderEye();
   };
 
+  hud.addEventListener('click', askNotify, true);
+
   ackBtn.onclick = function () {
-    lastFiring.forEach(function (f) { acked.add(f.key); });
+    lastFiring.forEach(function (f) { acked.add(f.key); closeNote(f.key); });
     stopTone();
     refresh(false);
   };
@@ -1045,6 +1094,7 @@
     timers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
     stopTone();
     stopGlow();
+    closeNotes();
     releaseWake();
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('resize', onResize);
