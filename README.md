@@ -182,4 +182,10 @@ Yes. Open each one in its own tab and click the bookmark in each. If you switch 
 
 ---
 
+## License
+
+Copyright 2026 Hrushikesh Kuwlekar. Licensed under the [Apache License, Version 2.0](LICENSE).
+
+---
+
 **Keywords:** Grafana alert sound · Grafana audio alarm · Grafana dashboard notification · Grafana bookmarklet · NOC monitoring screen · SRE on-call · Kubernetes dashboard alerting · Prometheus Grafana alarm · red panel alert · browser alert sound · Grafana kiosk mode

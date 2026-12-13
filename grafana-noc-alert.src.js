@@ -1,6 +1,9 @@
 /* ============================================================================
  * Grafana Watchtower  —  readable source
  * Powered by JARVIS: JavaScript Alarm for Red Values In Screens.
+ *
+ * Copyright 2026 Hrushikesh Kuwlekar
+ * SPDX-License-Identifier: Apache-2.0
  * ----------------------------------------------------------------------------
  * Works on ANY Grafana dashboard — no list of titles needed.
  *
