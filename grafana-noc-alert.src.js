@@ -444,9 +444,10 @@
   function panelKey(p, title, seen) {
     const k = p.closest('[data-viz-panel-key],[data-panelid]');
     const id = k && (k.getAttribute('data-viz-panel-key') || k.getAttribute('data-panelid'));
-    if (id) return 'id:' + id;
+    const dash = location.pathname + '|';           // panel ids repeat on every dashboard
+    if (id) return dash + 'id:' + id;
     seen[title] = (seen[title] || 0) + 1;
-    return 't:' + title + '#' + seen[title];
+    return dash + 't:' + title + '#' + seen[title];
   }
 
   /* Returns { red, value, texts } for one panel. */
@@ -529,7 +530,14 @@
   function check() {
     if (location.pathname !== lastPath) {           // switched dashboard
       lastPath = location.pathname;
+      held.clear();                                 // forget the old dashboard's alerts
+      acked.clear();
+      pending.clear();
+      wasRed = new Set();
+      lastFiring = [];
+      refresh(false);
       if (SWEEP_ON_LOAD) later(sweep, 1500);
+      return;                                       // old panels may still be on the page
     }
     const panels = findPanels();
     const firing = [];
