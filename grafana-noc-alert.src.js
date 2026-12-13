@@ -96,8 +96,22 @@
     ['CPU Requests % of Allocatable', '>=', 85],
     ['Memory Requests % of Allocatable', '>=', 85], ['Pod Slots Used %', '>=', 85],
   ];
+  const OPS = {
+    '>':  function (a, b) { return a > b; },
+    '>=': function (a, b) { return a >= b; },
+    '<':  function (a, b) { return a < b; },
+    '<=': function (a, b) { return a <= b; },
+    '==': function (a, b) { return a === b; },
+    '!=': function (a, b) { return a !== b; },
+  };
   const RULES = {};
-  CUSTOM_RULES.forEach(function (r) { RULES[r[0]] = r; });
+  CUSTOM_RULES.forEach(function (r) {
+    if (!OPS[r[1]]) {
+      console.warn('[Watchtower] rule "' + r[0] + '" has unknown comparison "' + r[1] + '" and was skipped');
+      return;
+    }
+    RULES[r[0]] = r;
+  });
   const IGNORED = {};
   IGNORE.forEach(function (t) { IGNORED[t] = true; });
 
@@ -441,7 +455,7 @@
     const m = body.replace(/,/g, '').match(/-?\d+(\.\d+)?/);
     if (!m) return null;
     const v = parseFloat(m[0]);
-    const hit = rule[1] === '<' ? v < rule[2] : v >= rule[2];
+    const hit = OPS[rule[1]](v, rule[2]);
     return hit ? body : null;
   }
 
