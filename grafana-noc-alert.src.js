@@ -190,6 +190,12 @@
   const warnHeld = new Map();   // orange panels: key -> { f, miss }
   const warnSince = new Map();
   let lastWarn = [];
+  let dogArmed = false;         // panels have been seen on this dashboard
+  let dogProblem = '';          // what is wrong right now ('' = nothing)
+  let dogSince = 0;             // when that started
+  let dogActive = '';           // a problem that has lasted long enough to alarm
+  let dogAcked = false;
+  let dogTone = 0;
   let sweeping = false;
   let lastPath = location.pathname;
 
@@ -250,6 +256,13 @@
     if (muted || !audioOk()) return;
     const b = newBus(VOLUME * 0.6);
     [[0, 784], [0.2, 587.3]].forEach(function (n) { note(b, n[1], n[0], 0.7, 0.45); });
+  }
+
+  /* watchdog: two soft, low taps */
+  function dogChime() {
+    if (muted || !audioOk()) return;
+    const b = newBus(VOLUME * 0.6);
+    [[0, 523.25], [0.22, 392]].forEach(function (n) { note(b, n[1], n[0], 0.5, 0.45); });
   }
 
   function bootChime() {
@@ -605,6 +618,9 @@
       warnHeld.clear();
       warnSince.clear();
       lastWarn = [];
+      dogArmed = false;
+      dogProblem = dogActive = '';
+      dogAcked = false;
       closeNotes();
       wasRed = new Set();
       lastFiring = [];
@@ -666,6 +682,7 @@
       if (nowRed.has(k) || ++h.miss >= CLEAR_AFTER_CHECKS) { warnHeld.delete(k); warnSince.delete(k); }
     });
     lastWarn = Array.from(warnHeld.values()).map(function (h) { return h.f; });
+    watch(panels);
     pending.forEach(function (n, k) { if (!redSeen.has(k)) pending.delete(k); });
     acked.forEach(function (k) { if (!nowRed.has(k)) acked.delete(k); });
     wasRed = nowRed;
@@ -674,12 +691,50 @@
     lastScanAt = new Date();
     refresh(freshAlert);
     if (freshWarn && unackedCount === 0) warnChime();     // red keeps priority
+    if (dogActive && !dogAcked && unackedCount === 0 && Date.now() - dogTone >= WATCHDOG_REPEAT_MS) {
+      dogChime();
+      dogTone = Date.now();
+    }
     if (fresh.length) { notify(fresh); speakAlerts(fresh); }
     if (debugOn) renderDebug();
   }
 
-  /* amber = warnings (or, later, the watchdog) with no red alert */
-  function amberOn() { return lastWarn.length > 0; }
+  /* =========================================================================
+   * WATCHDOG  —  notice when the dashboard can no longer be watched.
+   * Arms only once panels have been seen here, so the home page or a search
+   * page never alarms. (A full page reload removes any bookmarklet; that
+   * case can't be caught from inside the page.)
+   * ======================================================================= */
+  function loginShown() {
+    return /\/login\/?$/.test(location.pathname) ||
+      (!!document.querySelector('input[name="user"]') &&
+       !!document.querySelector('input[name="password"],input[type="password"]'));
+  }
+
+  function allNoData(panels) {
+    return panels.length > 0 && panels.every(function (p) {
+      if (p.querySelector('[data-testid="data-testid Panel status error"],.panel-info-corner--error')) return true;
+      return /\bNo data\b/.test((p.querySelector(CONTENT_SEL) || p).textContent);
+    });
+  }
+
+  function watch(panels) {
+    if (!WATCHDOG || sweeping) return;
+    const login = loginShown();
+    if (panels.length && !login) dogArmed = true;
+    if (!dogArmed) return;
+    const problem = login ? 'Login required'
+      : !panels.length ? 'No panels visible'
+      : allNoData(panels) ? 'All panels show No data or errors' : '';
+    if (!problem) { dogProblem = dogActive = ''; dogAcked = false; return; }
+    if (!dogProblem) dogSince = Date.now();
+    dogProblem = problem;
+    if (dogActive) dogActive = problem;
+    else if (Date.now() - dogSince >= WATCHDOG_AFTER_MS) { dogActive = problem; dogAcked = false; dogTone = 0; }
+  }
+
+  /* amber = warnings or the watchdog, with no red alert */
+  function amberOn() { return lastWarn.length > 0 || !!dogActive; }
 
   function refresh(freshAlert) {
     activeCount = lastFiring.length;
@@ -692,6 +747,7 @@
     }
     if (activeCount > 0) startGlow(); else stopGlow();
     glow.classList.toggle('gsa-amber', activeCount === 0 && amberOn());
+    glow.classList.toggle('gsa-dq', activeCount === 0 && !lastWarn.length && !!dogActive && dogAcked);
     updateUI();
   }
 
@@ -824,6 +880,7 @@
     '.gsa-item.gsa-warn i,.gsa-item.gsa-warn small{color:#ffb454}',
     '.gsa-item.gsa-warn span{color:#ffe9cc}',
     '.gsa-item.gsa-warn:hover{background:rgba(255,170,60,.12)}',
+    '.gsa-item.gsa-dog{cursor:default}',
     '.gsa-dbg div{position:fixed;z-index:2147483644;pointer-events:none;max-width:260px;box-sizing:border-box;padding:3px 5px;border-radius:4px;',
     'background:rgba(0,0,0,.85);color:#e6fdff;border:1px solid #5a6b74;font:9.5px/1.3 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}',
     '.gsa-dbg div.gsa-dred{border-color:#ff3b3b;color:#ffd0d0}',
@@ -832,6 +889,7 @@
     'box-shadow:inset 0 0 110px 30px rgba(255,0,0,.55),inset 0 0 14px 4px rgba(255,40,40,.9)}',
     '.gsa-glow.gsa-on{opacity:1;animation:gsa-glow 1.3s ease-in-out infinite}',
     '.gsa-glow.gsa-on.gsa-quiet{animation:none;opacity:.35}',
+    '.gsa-glow.gsa-amber.gsa-dq{animation:none;opacity:.35}',
     '.gsa-glow.gsa-amber{opacity:1;box-shadow:inset 0 0 90px 24px rgba(255,140,0,.42),inset 0 0 12px 3px rgba(255,170,40,.75);animation:gsa-glow 2.6s ease-in-out infinite}',
     '@keyframes gsa-spin{to{transform:rotate(360deg)}}',
     '@keyframes gsa-beat{0%,100%{transform:scale(.8);opacity:.7}50%{transform:scale(1.15);opacity:1}}',
@@ -1084,6 +1142,7 @@
 
   ackBtn.onclick = function () {
     lastFiring.forEach(function (f) { acked.add(f.key); closeNote(f.key); });
+    if (dogActive) dogAcked = true;
     stopTone();
     hush();
     refresh(false);
@@ -1096,8 +1155,9 @@
   };
 
   /* "since 14:02 · 12m" */
-  function sinceText(key, map) {
-    const t = (map || since).get(key);
+  function sinceText(key, map) { return ageText((map || since).get(key)); }
+
+  function ageText(t) {
     if (!t) return '';
     const s = Math.max(0, Math.round((Date.now() - t) / 1000));
     const age = s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm'
@@ -1123,6 +1183,8 @@
 
     if (sweeping) {
       sub.textContent = 'Sweeping · ' + lastFound;
+    } else if (n === 0 && dogActive) {
+      sub.textContent = 'Watchdog' + (dogAcked ? ' · ack’d' : '');
     } else if (n === 0 && w > 0) {
       sub.textContent = w + ' warn of ' + lastFound;
     } else if (n === 0) {
@@ -1134,14 +1196,16 @@
     }
     sub.title = lastFound + ' panels watched';
 
-    ackBtn.disabled = unackedCount === 0;
-    ackBtn.classList.toggle('gsa-live', unackedCount > 0);
-    ackBtn.title = unackedCount > 0 ? 'Acknowledge — stop the alert tone' : 'Nothing to acknowledge';
+    const live = unackedCount > 0 || (!!dogActive && !dogAcked);
+    ackBtn.disabled = !live;
+    ackBtn.classList.toggle('gsa-live', live);
+    ackBtn.title = live ? 'Acknowledge — stop the alert tone' : 'Nothing to acknowledge';
     ackBtn.setAttribute('aria-label', ackBtn.title);
 
     /* ---- hover detail card ---- */
     const ackN = n - unackedCount;
     popTitle.textContent = n ? '▲ ' + n + ' alert' + (n === 1 ? '' : 's')
+      : dogActive ? '◆ Watchdog'
       : w ? '◆ ' + w + ' warning' + (w === 1 ? '' : 's') : 'All systems nominal';
     popCount.textContent = ackN ? ackN + ' ack’d' : '';
     popMeta.textContent = (sweeping ? 'Sweeping dashboard · ' : '') + 'Watching ' + lastFound +
@@ -1150,6 +1214,19 @@
       ' · JARVIS engine v' + VERSION;
 
     popItems.textContent = '';
+    if (dogActive) {
+      const row = document.createElement('div');
+      row.className = 'gsa-item gsa-warn gsa-dog' + (dogAcked ? ' gsa-acked' : '');
+      const ico = document.createElement('i');
+      ico.textContent = dogAcked ? '✓' : '◆';
+      const name = document.createElement('span');
+      name.textContent = 'WATCHDOG · ' + dogActive;
+      const val = document.createElement('b');
+      const state = document.createElement('small');
+      state.textContent = (dogAcked ? 'Acknowledged' : 'Firing') + ageText(dogSince);
+      row.append(ico, name, val, state);
+      popItems.appendChild(row);
+    }
     if (n === 0) {
       const ok = document.createElement('div');
       ok.className = 'gsa-ok';
