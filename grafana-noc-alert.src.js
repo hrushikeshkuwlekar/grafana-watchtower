@@ -627,7 +627,7 @@
    * HUD
    * ======================================================================= */
   const css = [
-    '.gsa-hud{position:fixed;right:14px;bottom:14px;z-index:2147483646;width:232px;box-sizing:border-box;padding:9px 10px;',
+    '.gsa-hud{position:fixed;right:14px;bottom:14px;z-index:2147483646;width:290px;box-sizing:border-box;padding:9px 10px;',
     'color:#9ef3ff;font:10.5px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;',
     'background:linear-gradient(160deg,rgba(6,30,44,.9),rgba(2,10,18,.94));border:1px solid rgba(0,229,255,.35);border-radius:10px;',
     'box-shadow:0 0 18px rgba(0,229,255,.18),inset 0 0 24px rgba(0,229,255,.07);backdrop-filter:blur(6px);transition:border-color .3s,box-shadow .3s}',
@@ -658,6 +658,18 @@
     '.gsa-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}',
     '.gsa-ack.gsa-live{color:#7dffb0;border-color:#7dffb0;background:rgba(125,255,176,.1);animation:gsa-ackp 1.1s ease-in-out infinite}',
     '.gsa-mute.gsa-off{color:#ffb86b;border-color:rgba(255,184,107,.6)}',
+    /* eye: open = screen kept awake, closed = normal sleep. Toggling blinks. */
+    '.gsa-eye svg g,.gsa-eye svg .gsa-es{transform-box:view-box;transform-origin:12px 12px;transition:transform .18s ease,opacity .18s ease}',
+    '.gsa-eye .gsa-eo{transform:scaleY(.08);opacity:0}',
+    '.gsa-eye .gsa-ec{opacity:.6}',
+    '.gsa-eye .gsa-es{opacity:0}',
+    '.gsa-eye.gsa-awake{color:#5ff7ff;border-color:rgba(95,247,255,.85);background:rgba(95,247,255,.1)}',
+    '.gsa-eye.gsa-awake .gsa-eo{transform:none;opacity:1}',
+    '.gsa-eye.gsa-awake .gsa-ec{transform:scaleY(.08);opacity:0}',
+    '.gsa-eye.gsa-awake circle{fill:currentColor;animation:gsa-pupil 2.4s ease-in-out infinite}',
+    '.gsa-eye.gsa-na{opacity:.5}',
+    '.gsa-eye.gsa-na .gsa-es{opacity:1}',
+    '@keyframes gsa-pupil{0%,100%{opacity:.55}50%{opacity:1}}',
     /* drag */
     '.gsa-hud{cursor:grab;user-select:none;touch-action:none}',
     '.gsa-hud.gsa-dragging{cursor:grabbing;transition:none}',
@@ -704,6 +716,10 @@
   const ICON_ACK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const ICON_ON  = '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   const ICON_OFF = '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  const ICON_EYE = '<svg viewBox="0 0 24 24">' +
+    '<g class="gsa-eo"><path d="M2.5 12s3.6-6 9.5-6 9.5 6 9.5 6-3.6 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/></g>' +
+    '<g class="gsa-ec"><path d="M2.5 11s3.6 5 9.5 5 9.5-5 9.5-5"/><path d="M6.2 14.3l-1.3 2M10.1 15.8l-.4 2.4M13.9 15.8l.4 2.4M17.8 14.3l1.3 2"/></g>' +
+    '<path class="gsa-es" d="M4 4l16 16"/></svg>';
 
   const glow = document.createElement('div');
   glow.className = 'gsa-glow';
@@ -715,6 +731,7 @@
       '<div class="gsa-core" title="Click: sweep dashboard (load every panel) · Shift+click: diagnostic labels"><i class="gsa-r1"></i><i class="gsa-r2"></i><i class="gsa-r3"></i></div>' +
       '<div class="gsa-txt"><div class="gsa-name" title="Drag to move · double-click to reset position">WATCHTOWER</div><div class="gsa-sub">Initializing…</div></div>' +
       '<button class="gsa-btn gsa-ack" disabled></button>' +
+      '<button class="gsa-btn gsa-eye"></button>' +
       '<button class="gsa-btn gsa-mute"></button>' +
     '</div>' +
     '<div class="gsa-pop"><div class="gsa-card">' +
@@ -731,7 +748,9 @@
   const popItems = hud.querySelector('.gsa-items');
   const ackBtn = hud.querySelector('.gsa-ack');
   const muteBtn = hud.querySelector('.gsa-mute');
+  const eyeBtn = hud.querySelector('.gsa-eye');
   ackBtn.innerHTML = ICON_ACK;
+  eyeBtn.innerHTML = ICON_EYE;
   hud.querySelector('.gsa-core').onclick = function (e) {
     if (e.shiftKey) toggleDebug(); else sweep();
   };
@@ -817,6 +836,63 @@
     muteBtn.title = muted ? 'Unmute' : 'Mute';
     muteBtn.setAttribute('aria-label', muteBtn.title);
   }
+
+  /* ---- screen wake lock (eye) ------------------------------------------- */
+  const WAKE_KEY = 'gsa-wake';
+  let wakeWanted = false;
+  let wakeLock = null;
+  let wakeErr = '';
+  try { wakeWanted = localStorage.getItem(WAKE_KEY) === '1'; } catch (e) { /* ignore */ }
+
+  function wakeBlocked() {
+    if (!window.isSecureContext) return 'needs HTTPS';
+    if (!('wakeLock' in navigator)) return 'not supported by this browser';
+    return '';
+  }
+
+  function acquireWake() {
+    if (!wakeWanted || wakeLock || document.hidden || wakeBlocked()) return;
+    navigator.wakeLock.request('screen').then(function (l) {
+      if (stopped || !wakeWanted) { l.release().catch(function () {}); return; }
+      wakeLock = l;
+      wakeErr = '';
+      l.addEventListener('release', function () { if (wakeLock === l) { wakeLock = null; renderEye(); } });
+      renderEye();
+    }, function () {
+      wakeErr = 'refused by the browser';
+      renderEye();
+    });
+  }
+
+  function releaseWake() {
+    if (!wakeLock) return;
+    const l = wakeLock;
+    wakeLock = null;
+    l.release().catch(function () {});
+  }
+
+  /* the browser drops the lock whenever the tab is hidden: take it again */
+  function onVisibility() { if (!document.hidden) acquireWake(); }
+  document.addEventListener('visibilitychange', onVisibility);
+
+  function renderEye() {
+    const why = wakeBlocked() || (wakeWanted ? wakeErr : '');
+    const awake = wakeWanted && !why;
+    eyeBtn.classList.toggle('gsa-awake', awake);
+    eyeBtn.classList.toggle('gsa-na', !!why);
+    eyeBtn.title = 'Keep screen awake: ' + (awake ? 'on' : 'off') + (why ? ' (' + why + ')' : '');
+    eyeBtn.setAttribute('aria-label', eyeBtn.title);
+    eyeBtn.setAttribute('aria-pressed', String(awake));
+  }
+
+  eyeBtn.onclick = function () {
+    if (wakeBlocked()) { renderEye(); return; }
+    wakeWanted = !wakeWanted;
+    wakeErr = '';
+    try { localStorage.setItem(WAKE_KEY, wakeWanted ? '1' : '0'); } catch (e) { /* ignore */ }
+    if (wakeWanted) acquireWake(); else releaseWake();
+    renderEye();
+  };
 
   ackBtn.onclick = function () {
     lastFiring.forEach(function (f) { acked.add(f.key); });
@@ -969,6 +1045,8 @@
     timers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
     stopTone();
     stopGlow();
+    releaseWake();
+    document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('resize', onResize);
     [hud, glow, style, debugLayer].forEach(function (el) { if (el) el.remove(); });
     try { ctx.close(); } catch (e) { /* ignore */ }
@@ -978,6 +1056,8 @@
   /* ---- boot -------------------------------------------------------------- */
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   renderMute();
+  renderEye();
+  acquireWake();
   updateUI();
   bootChime();
   every(check, CHECK_EVERY_MS);
