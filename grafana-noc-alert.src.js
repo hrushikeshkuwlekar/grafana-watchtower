@@ -35,7 +35,7 @@
  * (Keep "//" and "/*" out of string literals — the build strips comments.)
  * ========================================================================== */
 (function () {
-  const VERSION = '2026.12.12.2';
+  const VERSION = '2026.12.13.1';
 
   /* Clicking the bookmark again replaces the copy already running in this
    * tab. Very old copies (before this version) can't be stopped from
