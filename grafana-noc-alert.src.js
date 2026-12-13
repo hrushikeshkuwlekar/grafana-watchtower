@@ -455,8 +455,10 @@
     return dash + 't:' + title + '#' + seen[title];
   }
 
-  /* Returns { red, value, texts } for one panel. */
-  function readPanel(p) {
+  /* Returns { red, value, texts } for one panel. Text is only collected
+   * when wantTexts is set (the panel has a rule); otherwise reading stops
+   * at the first red value. */
+  function readPanel(p, wantTexts) {
     const els = (p.querySelector(CONTENT_SEL) || p).querySelectorAll('*');
     const texts = [];
     let redValue = null;
@@ -467,8 +469,8 @@
       const hdr = el.closest(HEADER_SEL);
       if (hdr && p.contains(hdr)) continue;
       const own = ownText(el);
-      if (own) texts.push(own);
-      if (redValue !== null) continue;
+      if (own && wantTexts) texts.push(own);
+      if (redValue !== null) { if (wantTexts) continue; break; }
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       if (own && hasRed(cs.color)) {
@@ -556,7 +558,7 @@
       if (!title) title = (grid = grid || gridLabels(panels)).get(p) || 'Untitled panel';
       if (IGNORED[title]) continue;
       const key = panelKey(p, title, seen);
-      const r = readPanel(p);
+      const r = readPanel(p, !!RULES[title]);
       const value = r.red ? r.value : ruleHit(title, r.texts);
       if (value === null) continue;
       redSeen.add(key);
