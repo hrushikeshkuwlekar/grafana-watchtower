@@ -20,7 +20,7 @@ Grafana dashboards are great at *showing* problems, but a stat panel turning red
 - ✅ **Acknowledge button:** stops the sound for the current alerts. Any *new* red panel sounds it again.
 - 🔇 **One-click mute.**
 - 🧭 **Works on any dashboard:** it reads Grafana's own threshold colours, so you don't configure panel names.
-- 🖱️ **Draggable HUD with a hover detail card:** a small JARVIS-style overlay. Hover it to see every firing panel and its value, and click an alert to jump to that panel.
+- 🖱️ **Draggable HUD with a hover detail card:** a small overlay in the corner. Hover it to see every firing panel and its value, and click an alert to jump to that panel.
 - 🔒 **Private by design:** runs entirely in your browser tab, makes no network requests, collects no telemetry.
 
 ![Red screen glow when Grafana panels cross a red threshold](docs/red-screen-glow.png)
@@ -52,7 +52,7 @@ Grafana only draws panels once they've been scrolled into view, so on launch (an
 
 ### Option A: drag and drop
 1. Open the **[install page](https://hrushikeshkuwlekar.github.io/grafana-watchtower/install.html)** (or open [`install.html`](install.html) locally).
-2. Drag the red **🔴 NOC Alarm** button onto your bookmarks bar.
+2. Drag the red **🔴 Watchtower** button onto your bookmarks bar.
 
 ### Option B: create the bookmark by hand
 1. Show the bookmarks bar: `⌘⇧B` (macOS) or `Ctrl+Shift+B` (Windows/Linux).
@@ -102,7 +102,7 @@ Edit the tunables at the top of [`grafana-noc-alert.src.js`](grafana-noc-alert.s
 ## Compatibility
 
 - **Grafana:** tested on **Grafana 10.4, 11.3, 13.0 and 13.2** (OSS), including untitled tiles, tiles with one or several drill-down links, solid and gradient backgrounds, value mappings and legacy red colours. The panel selectors also cover Grafana 8, 9 and 12.
-- **Browsers:** Chrome, Edge and Brave (Chromium). Firefox and Safari bookmarklets should work too.
+- **Browsers:** Chrome, Edge and Brave (Chromium). Firefox and Safari 16.4+ should work too (older Safari versions can’t run it).
 - **Data sources:** any. Prometheus, Loki, InfluxDB, Elasticsearch, MySQL, PostgreSQL, CloudWatch and others all work, because Watchtower reads the rendered dashboard, not the queries.
 - **Kiosk / TV mode:** works in `?kiosk` mode, which is the ideal setup for NOC wall screens.
 

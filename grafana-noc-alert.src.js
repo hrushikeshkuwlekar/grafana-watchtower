@@ -1,5 +1,5 @@
 /* ============================================================================
- * Grafana NOC Alert  —  readable source  (JARVIS HUD edition)
+ * Grafana Watchtower  —  readable source
  * ----------------------------------------------------------------------------
  * Works on ANY Grafana dashboard — no list of titles needed.
  *
@@ -24,7 +24,7 @@
  * HUD controls (bottom-right):
  *   Hover  — full detail card (click an alert to jump to its panel)
  *   Drag   — move the HUD anywhere; position is remembered.
- *            Double-click the JARVIS title to snap it back to the corner.
+ *            Double-click the HUD title to snap it back to the corner.
  *   ◎  Reactor ring — re-sweep the dashboard
  *   ✓  Acknowledge — stops the tone for the alerts currently firing.
  *      A NEW panel going red re-arms it. Cleared alerts are forgotten.
@@ -608,7 +608,7 @@
   }
 
   /* =========================================================================
-   * JARVIS HUD
+   * HUD
    * ======================================================================= */
   const css = [
     '.gsa-hud{position:fixed;right:14px;bottom:14px;z-index:2147483646;width:232px;box-sizing:border-box;padding:9px 10px;',
@@ -697,7 +697,7 @@
   hud.innerHTML =
     '<div class="gsa-row">' +
       '<div class="gsa-core" title="Click: sweep dashboard (load every panel) · Shift+click: diagnostic labels"><i class="gsa-r1"></i><i class="gsa-r2"></i><i class="gsa-r3"></i></div>' +
-      '<div class="gsa-txt"><div class="gsa-name" title="Drag to move · double-click to reset position">JARVIS · NOC</div><div class="gsa-sub">Initializing…</div></div>' +
+      '<div class="gsa-txt"><div class="gsa-name" title="Drag to move · double-click to reset position">WATCHTOWER</div><div class="gsa-sub">Initializing…</div></div>' +
       '<button class="gsa-btn gsa-ack" disabled></button>' +
       '<button class="gsa-btn gsa-mute"></button>' +
     '</div>' +
