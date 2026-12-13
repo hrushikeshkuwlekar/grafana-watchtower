@@ -74,28 +74,55 @@
   const IGNORE = [];
 
   /* Extra rules: title, comparison, threshold -> red when true.
-   * These ADD to Grafana's own red colouring; they never suppress it. */
-  const CUSTOM_RULES = [
-    ['Firing Alerts', '>=', 1], ['Nodes NotReady', '>=', 1],
-    ['Node Pressure', '>=', 1], ['Node-exporter Down', '>=', 1],
-    ['Disks > 85%', '>=', 1], ['PVC > 85% Full', '>=', 1],
-    ['PVC Pending/Lost', '>=', 1], ['Pods Pending', '>=', 1],
-    ['Pods Failed', '>=', 1], ['Pods Not Ready', '>=', 1],
-    ['CrashLoopBackOff', '>=', 1], ['Image / Config Errors', '>=', 1],
-    ['OOMKilled (1h)', '>=', 1], ['Deployments Degraded', '>=', 1],
-    ['StatefulSets Degraded', '>=', 1], ['DaemonSets Degraded', '>=', 1],
-    ['Failed Jobs', '>=', 1], ['Nodes Rebooted Last 2h', '>=', 10],
-    ['Restarts (1h)', '>=', 10], ['HPA at Max', '>=', 10],
-    ['Ready Nodes', '<', 1], ['JVM Heap High', '>=', 1],
-    ['JVM GC Pressure', '>=', 1], ['JVM CPU High', '>=', 1],
-    ['Memory Near Limit', '>=', 1], ['Full GCs (15m)', '>=', 1],
-    ['JVMs Reporting', '<', 1], ['Worst JVM Heap %', '>=', 85],
-    ['Worst JVM GC Time %', '>=', 10], ['Cluster CPU % of Allocatable', '>=', 85],
-    ['Cluster Memory % of Allocatable', '>=', 85], ['Max Node Disk %', '>=', 85],
-    ['Busiest Node CPU %', '>=', 85], ['Busiest Node Memory %', '>=', 85],
-    ['CPU Requests % of Allocatable', '>=', 85],
-    ['Memory Requests % of Allocatable', '>=', 85], ['Pod Slots Used %', '>=', 85],
+   * Comparisons: '>', '>=', '<', '<=', '==', '!='.
+   * These ADD to Grafana's own red colouring; they never suppress it.
+   *
+   * Rules come in packs. Set a pack to false to turn it off, e.g. if your
+   * dashboards use one of these titles for something that isn't a problem.
+   * Put your own rules in MY_RULES. */
+  const RULE_PACKS = {
+    alerting:   true,   // Grafana alert counts
+    kubernetes: true,   // pod / node / workload health counts
+    capacity:   true,   // cluster, node and disk usage %
+    jvm:        true,   // Java heap, GC and CPU
+  };
+  const PACK_RULES = {
+    alerting: [
+      ['Firing Alerts', '>=', 1],
+    ],
+    kubernetes: [
+      ['Nodes NotReady', '>=', 1], ['Node Pressure', '>=', 1],
+      ['Node-exporter Down', '>=', 1], ['Ready Nodes', '<', 1],
+      ['PVC Pending/Lost', '>=', 1], ['Pods Pending', '>=', 1],
+      ['Pods Failed', '>=', 1], ['Pods Not Ready', '>=', 1],
+      ['CrashLoopBackOff', '>=', 1], ['Image / Config Errors', '>=', 1],
+      ['OOMKilled (1h)', '>=', 1], ['Deployments Degraded', '>=', 1],
+      ['StatefulSets Degraded', '>=', 1], ['DaemonSets Degraded', '>=', 1],
+      ['Failed Jobs', '>=', 1], ['Nodes Rebooted Last 2h', '>=', 10],
+      ['Restarts (1h)', '>=', 10], ['HPA at Max', '>=', 10],
+    ],
+    capacity: [
+      ['Disks > 85%', '>=', 1], ['PVC > 85% Full', '>=', 1],
+      ['Cluster CPU % of Allocatable', '>=', 85],
+      ['Cluster Memory % of Allocatable', '>=', 85], ['Max Node Disk %', '>=', 85],
+      ['Busiest Node CPU %', '>=', 85], ['Busiest Node Memory %', '>=', 85],
+      ['CPU Requests % of Allocatable', '>=', 85],
+      ['Memory Requests % of Allocatable', '>=', 85], ['Pod Slots Used %', '>=', 85],
+    ],
+    jvm: [
+      ['JVM Heap High', '>=', 1], ['JVM GC Pressure', '>=', 1],
+      ['JVM CPU High', '>=', 1], ['Memory Near Limit', '>=', 1],
+      ['Full GCs (15m)', '>=', 1], ['JVMs Reporting', '<', 1],
+      ['Worst JVM Heap %', '>=', 85], ['Worst JVM GC Time %', '>=', 10],
+    ],
+  };
+  const MY_RULES = [
+    /* your own, e.g. ['Queue Depth', '>', 1000] */
   ];
+  const CUSTOM_RULES = MY_RULES.slice();
+  Object.keys(RULE_PACKS).forEach(function (name) {
+    if (RULE_PACKS[name]) CUSTOM_RULES.push.apply(CUSTOM_RULES, PACK_RULES[name]);
+  });
   const OPS = {
     '>':  function (a, b) { return a > b; },
     '>=': function (a, b) { return a >= b; },

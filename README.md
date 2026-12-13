@@ -93,7 +93,8 @@ Edit the tunables at the top of [`grafana-noc-alert.src.js`](grafana-noc-alert.s
 | `SWEEP_ON_LOAD` | `true` | Scroll through the dashboard once so lazy-loaded panels render |
 | `SWEEP_EVERY_MS` | `0` | Re-sweep periodically, e.g. `300000` (5 min), to keep off-screen panels fresh on long dashboards |
 | `IGNORE` | `[]` | Panel titles never treated as alerts (e.g. a text panel styled red) |
-| `CUSTOM_RULES` | Kubernetes / JVM examples | Extra `['Panel title', '>=', 85]` rules for panels whose thresholds aren't set up to turn red. Comparisons: `>` `>=` `<` `<=` `==` `!=` (a rule with any other comparison is skipped with a console warning). These add alerts and never hide one |
+| `RULE_PACKS` | all `true` | Built-in title rules for panels whose thresholds aren't set up to turn red, in four packs: `alerting` (Firing Alerts), `kubernetes` (Pods Pending, CrashLoopBackOff, Nodes NotReady …), `capacity` (… % of Allocatable, Max Node Disk % ≥ 85) and `jvm` (heap, GC, CPU). Set a pack to `false` if your dashboards use one of its titles for something that isn't a problem |
+| `MY_RULES` | `[]` | Your own `['Panel title', '>=', 85]` rules. Comparisons: `>` `>=` `<` `<=` `==` `!=` (a rule with any other comparison is skipped with a console warning). Rules add alerts and never hide one |
 
 ---
 
